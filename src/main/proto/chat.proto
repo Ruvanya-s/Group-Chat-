@@ -1,0 +1,20 @@
+
+syntax = "proto3";
+
+option java_multiple_files = true;
+option java_package = "lk.ac.ucsc.chat.grpc";
+option java_outer_classname = "ChatProto";
+
+package chat;
+
+service ChatService {
+    rpc Ping (PingRequest) returns (PingResponse);
+}
+
+message PingRequest {
+    string message = 1;
+}
+
+message PingResponse {
+    string message = 1;
+}
