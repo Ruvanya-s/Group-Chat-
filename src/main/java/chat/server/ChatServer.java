@@ -1,4 +1,4 @@
-
+// Main objective: Listening to the incoming client requests but does not process the chat messages.
 package chat.server;
 
 import io.grpc.Server;
@@ -17,7 +17,9 @@ public class ChatServer {
         // specifies which port the server should listen to 
         Server server = ServerBuilder.forPort(port)
                 .addService(new ChatServiceImpl())
-                .build()
+                //Creates the actual server object using all the configurations 
+                .build() 
+                //Start listening for incoming requests
                 .start();
         
         System.out.println("Node " + nodeId + " started.");
