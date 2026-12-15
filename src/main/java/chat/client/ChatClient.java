@@ -1,3 +1,4 @@
+
 package chat.client;
 
 import java.util.Scanner;
@@ -40,6 +41,7 @@ public class ChatClient {
                 return;
             }
 
+            // Validate the selected node.
             if (nodeId < 1 || nodeId > 5) {
                 System.out.println("Invalid node ID.");
                 return;
@@ -69,6 +71,7 @@ public class ChatClient {
                         ChatServiceGrpc.newBlockingStub(channel);
 
                 System.out.println("\nConnected to Node " + nodeId);
+                System.out.println("Welcome, " + username + "!");
 
                 boolean running = true;
 
@@ -112,7 +115,7 @@ public class ChatClient {
 
             } finally {
 
-                // Shut down the communication channel.
+                // Gracefully shut down the channel.
                 channel.shutdown();
 
                 try {
@@ -155,6 +158,7 @@ public class ChatClient {
 
         try {
 
+            // Send the message to the server.
             SendMessageResponse response = stub
                     .withDeadlineAfter(5, TimeUnit.SECONDS)
                     .sendMessage(request);
@@ -162,11 +166,13 @@ public class ChatClient {
             if (response.getSuccess()) {
                 System.out.println("Message sent successfully!");
             } else {
-                System.out.println("Message failed: " + response.getStatus());
+                System.out.println(
+                        "Message failed: " + response.getStatus());
             }
 
         } catch (StatusRuntimeException e) {
-            System.out.println("Unable to send message: " + e.getStatus());
+            System.out.println(
+                    "Unable to send message: " + e.getStatus());
         }
     }
 
@@ -179,6 +185,7 @@ public class ChatClient {
 
         try {
 
+            // Request chat history from the server.
             GetChatHistoryResponse response = stub
                     .withDeadlineAfter(5, TimeUnit.SECONDS)
                     .getChatHistory(request);
@@ -190,15 +197,16 @@ public class ChatClient {
                 return;
             }
 
+            // Display all retrieved messages.
             for (ChatMessage message : response.getMessagesList()) {
-
                 System.out.println(
-                        message.getSender() + ": " + message.getContent());
+                        message.getSender() + ": "
+                        + message.getContent());
             }
 
         } catch (StatusRuntimeException e) {
-            System.out.println("Unable to retrieve chat history: "
-                    + e.getStatus());
+            System.out.println(
+                    "Unable to retrieve chat history: " + e.getStatus());
         }
     }
 }
