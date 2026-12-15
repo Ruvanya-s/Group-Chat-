@@ -92,14 +92,33 @@
                     </pluginArtifact>
                 </configuration>
 
+
                 <executions>
+
+                    <!-- Generate Protocol Buffer message classes -->
                     <execution>
+                        <id>protobuf-java</id>
                         <goals>
                             <goal>compile</goal>
+                        </goals>
+                        <configuration>
+                            <temporaryProtoFileDirectory>${project.build.directory}/proto-java</temporaryProtoFileDirectory>
+                        </configuration>
+                    </execution>
+
+                    <!-- Generate gRPC service classes -->
+                    <execution>
+                        <id>protobuf-grpc</id>
+                        <goals>
                             <goal>compile-custom</goal>
                         </goals>
+                        <configuration>
+                            <temporaryProtoFileDirectory>${project.build.directory}/proto-grpc</temporaryProtoFileDirectory>
+                        </configuration>
                     </execution>
+
                 </executions>
+
 
             </plugin>
 
