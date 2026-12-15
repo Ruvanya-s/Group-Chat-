@@ -1,23 +1,61 @@
+
 syntax = "proto3";
 
-// Generate separate Java files for message classes.
 option java_multiple_files = true;
-// Specify the package for generated Java classes.
 option java_package = "chat.grpc";
 option java_outer_classname = "ChatProto";
 
 package chat;
 
+// Remote operations provided by the chat server.
 service ChatService {
-    rpc Ping (PingRequest) returns (PingResponse);
+
+    // Test server communication.
+    rpc Ping (PingRequest)
+        returns (PingResponse);
+
+    // Send a chat message to the server.
+    rpc SendMessage (SendMessageRequest)
+        returns (SendMessageResponse);
+
+    // Retrieve the stored chat history.
+    rpc GetChatHistory (GetChatHistoryRequest)
+        returns (GetChatHistoryResponse);
 }
 
-// structure of the Client Request
+// Existing ping request.
 message PingRequest {
     string message = 1;
 }
 
-// structure of the Server Response
+// Existing ping response.
 message PingResponse {
     string message = 1;
+}
+
+// Structure of an actual chat message.
+message ChatMessage {
+    string message_id = 1;
+    string sender = 2;
+    string content = 3;
+}
+
+// Request to send a chat message.
+message SendMessageRequest {
+    ChatMessage message = 1;
+}
+
+// Response after receiving a chat message.
+message SendMessageResponse {
+    bool success = 1;
+    string status = 2;
+}
+
+// Request to retrieve chat history.
+message GetChatHistoryRequest {
+}
+
+// Response containing stored chat messages.
+message GetChatHistoryResponse {
+    repeated ChatMessage messages = 1;
 }
