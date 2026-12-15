@@ -1,11 +1,11 @@
-# Maven build files
+# Maven generated files
 target/
 *.class
 
 # Eclipse files
+.settings/
 .classpath
 .project
-.settings/
 .metadata/
 
 # Log files

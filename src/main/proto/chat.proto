@@ -1,8 +1,7 @@
-
 syntax = "proto3";
 
 option java_multiple_files = true;
-option java_package = "lk.ac.ucsc.chat.grpc";
+option java_package = "chat.grpc";
 option java_outer_classname = "ChatProto";
 
 package chat;
