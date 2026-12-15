@@ -1,0 +1,60 @@
+
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "java",
+            "name": "Start Node 1",
+            "request": "launch",
+            "mainClass": "chat.server.ChatServer",
+            "args": "1 50051"
+        },
+        {
+            "type": "java",
+            "name": "Start Node 2",
+            "request": "launch",
+            "mainClass": "chat.server.ChatServer",
+            "args": "2 50052"
+        },
+        {
+            "type": "java",
+            "name": "Start Node 3",
+            "request": "launch",
+            "mainClass": "chat.server.ChatServer",
+            "args": "3 50053"
+        },
+        {
+            "type": "java",
+            "name": "Start Node 4",
+            "request": "launch",
+            "mainClass": "chat.server.ChatServer",
+            "args": "4 50054"
+        },
+        {
+            "type": "java",
+            "name": "Start Node 5",
+            "request": "launch",
+            "mainClass": "chat.server.ChatServer",
+            "args": "5 50055"
+        },
+        {
+            "type": "java",
+            "name": "Start Chat Client",
+            "request": "launch",
+            "mainClass": "chat.client.ChatClient"
+        }
+    ],
+    "compounds": [
+        {
+            "name": "Start All Five Nodes",
+            "configurations": [
+                "Start Node 1",
+                "Start Node 2",
+                "Start Node 3",
+                "Start Node 4",
+                "Start Node 5"
+            ],
+            "stopAll": true
+        }
+    ]
+}
