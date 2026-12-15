@@ -1,54 +1,204 @@
-
 package chat.client;
 
+import java.util.Scanner;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+
+import chat.grpc.ChatMessage;
 import chat.grpc.ChatServiceGrpc;
-import chat.grpc.PingRequest;
-import chat.grpc.PingResponse;
+import chat.grpc.GetChatHistoryRequest;
+import chat.grpc.GetChatHistoryResponse;
+import chat.grpc.SendMessageRequest;
+import chat.grpc.SendMessageResponse;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
-import java.util.concurrent.TimeUnit;
-/**
- * Main Objective: Establish the communication with chat server using gRPC,
- * send a Ping request, receive the server response, and safely terminate the 
- * communication channel
- */
+import io.grpc.StatusRuntimeException;
+
 public class ChatClient {
 
-    public static void main(String[] args) throws InterruptedException {
+    public static void main(String[] args) {
 
-        //Create a communication channel to connect to the chat server. Localhost using port 50051
-        ManagedChannel channel = ManagedChannelBuilder
-                .forAddress("localhost", 50051)
-                .usePlaintext()
+        try (Scanner scanner = new Scanner(System.in)) {
+
+            // Display available server nodes.
+            System.out.println("===== Distributed Group Chat =====");
+
+            for (int i = 1; i <= 5; i++) {
+                System.out.println("Node " + i + " - Port " + (50050 + i));
+            }
+
+            // Select a server node.
+            System.out.print("Select a node (1-5): ");
+            String input = scanner.nextLine();
+
+            int nodeId;
+
+            try {
+                nodeId = Integer.parseInt(input);
+            } catch (NumberFormatException e) {
+                System.out.println("Please enter a valid number.");
+                return;
+            }
+
+            if (nodeId < 1 || nodeId > 5) {
+                System.out.println("Invalid node ID.");
+                return;
+            }
+
+            int port = 50050 + nodeId;
+
+            // Get username.
+            System.out.print("Enter your username: ");
+            String username = scanner.nextLine().trim();
+
+            if (username.isEmpty()) {
+                System.out.println("Username cannot be empty.");
+                return;
+            }
+
+            // Establish connection to the selected server.
+            ManagedChannel channel = ManagedChannelBuilder
+                    .forAddress("localhost", port)
+                    .usePlaintext()
+                    .build();
+
+            try {
+
+                // Create a blocking stub.
+                ChatServiceGrpc.ChatServiceBlockingStub stub =
+                        ChatServiceGrpc.newBlockingStub(channel);
+
+                System.out.println("\nConnected to Node " + nodeId);
+
+                boolean running = true;
+
+                // Main chat menu.
+                while (running) {
+
+                    System.out.println("\n===== Chat Menu =====");
+                    System.out.println("1. Send Message");
+                    System.out.println("2. View Chat History");
+                    System.out.println("3. Exit");
+                    System.out.print("Select an option: ");
+
+                    String choice = scanner.nextLine();
+
+                    switch (choice) {
+
+                        case "1":
+                            sendMessage(stub, scanner, username);
+                            break;
+
+                        case "2":
+                            viewChatHistory(stub);
+                            break;
+
+                        case "3":
+                            running = false;
+                            System.out.println("Leaving the chat. Goodbye!");
+                            break;
+
+                        default:
+                            System.out.println("Invalid option. Try again.");
+                    }
+                }
+
+            } catch (StatusRuntimeException e) {
+
+                System.out.println("Communication with Node "
+                        + nodeId + " failed.");
+
+                System.out.println("Error: " + e.getStatus());
+
+            } finally {
+
+                // Shut down the communication channel.
+                channel.shutdown();
+
+                try {
+                    if (!channel.awaitTermination(5, TimeUnit.SECONDS)) {
+                        channel.shutdownNow();
+                    }
+                } catch (InterruptedException e) {
+                    channel.shutdownNow();
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
+    }
+
+    // Send a chat message to the server.
+    private static void sendMessage(
+            ChatServiceGrpc.ChatServiceBlockingStub stub,
+            Scanner scanner,
+            String username) {
+
+        System.out.print("Enter your message: ");
+        String content = scanner.nextLine().trim();
+
+        if (content.isEmpty()) {
+            System.out.println("Message cannot be empty.");
+            return;
+        }
+
+        // Construct the chat message.
+        ChatMessage message = ChatMessage.newBuilder()
+                .setMessageId(UUID.randomUUID().toString())
+                .setSender(username)
+                .setContent(content)
+                .build();
+
+        // Construct the request.
+        SendMessageRequest request = SendMessageRequest.newBuilder()
+                .setMessage(message)
                 .build();
 
         try {
 
-            //Create a blocking stub to send a synchronous request to the server. clients waits for the server response.
-            ChatServiceGrpc.ChatServiceBlockingStub stub =
-                    ChatServiceGrpc.newBlockingStub(channel);
-
-            //Sending a ping request. Set maximum time of 5 seconds for the response.        
-            PingRequest request = PingRequest.newBuilder()
-                    .setMessage("Hello from Ruvanya")
-                    .build();
-
-            PingResponse response = stub
+            SendMessageResponse response = stub
                     .withDeadlineAfter(5, TimeUnit.SECONDS)
-                    .ping(request);
+                    .sendMessage(request);
 
-            //Display the response received from the server        
-            System.out.println(response.getMessage());
-
-        } finally {
-            //Shutdown the communication channel
-            channel.shutdown();
-
-            //Wait 5 seconds and force shutdown the channel if does not terminate.
-            if (!channel.awaitTermination(5, TimeUnit.SECONDS)) {
-                channel.shutdownNow();
+            if (response.getSuccess()) {
+                System.out.println("Message sent successfully!");
+            } else {
+                System.out.println("Message failed: " + response.getStatus());
             }
+
+        } catch (StatusRuntimeException e) {
+            System.out.println("Unable to send message: " + e.getStatus());
+        }
+    }
+
+    // Retrieve and display chat history.
+    private static void viewChatHistory(
+            ChatServiceGrpc.ChatServiceBlockingStub stub) {
+
+        GetChatHistoryRequest request =
+                GetChatHistoryRequest.newBuilder().build();
+
+        try {
+
+            GetChatHistoryResponse response = stub
+                    .withDeadlineAfter(5, TimeUnit.SECONDS)
+                    .getChatHistory(request);
+
+            System.out.println("\n===== Chat History =====");
+
+            if (response.getMessagesCount() == 0) {
+                System.out.println("No messages available.");
+                return;
+            }
+
+            for (ChatMessage message : response.getMessagesList()) {
+
+                System.out.println(
+                        message.getSender() + ": " + message.getContent());
+            }
+
+        } catch (StatusRuntimeException e) {
+            System.out.println("Unable to retrieve chat history: "
+                    + e.getStatus());
         }
     }
 }
-
