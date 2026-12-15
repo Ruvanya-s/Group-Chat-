@@ -6,49 +6,101 @@ import chat.grpc.PingRequest;
 import chat.grpc.PingResponse;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
+import io.grpc.StatusRuntimeException;
+
+import java.util.Scanner;
 import java.util.concurrent.TimeUnit;
-/**
- * Main Objective: Establish the communication with chat server using gRPC,
- * send a Ping request, receive the server response, and safely terminate the 
- * communication channel
- */
+
 public class ChatClient {
 
     public static void main(String[] args) throws InterruptedException {
 
-        //Create a communication channel to connect to the chat server. Localhost using port 50051
-        ManagedChannel channel = ManagedChannelBuilder
-                .forAddress("localhost", 50051)
-                .usePlaintext()
-                .build();
+        // Automatically close the scanner when leaving the try block.
+        try (Scanner scanner = new Scanner(System.in)) {
 
-        try {
+            // Display available server nodes.
+            System.out.println("===== Distributed Group Chat =====");
 
-            //Create a blocking stub to send a synchronous request to the server. clients waits for the server response.
-            ChatServiceGrpc.ChatServiceBlockingStub stub =
-                    ChatServiceGrpc.newBlockingStub(channel);
+            for (int i = 1; i <= 5; i++) {
+                System.out.println("Node " + i + " - Port " + (50050 + i));
+            }
 
-            //Sending a ping request. Set maximum time of 5 seconds for the response.        
-            PingRequest request = PingRequest.newBuilder()
-                    .setMessage("Hello from Ruvanya")
+            // Read the selected node ID.
+            System.out.print("Select a node (1-5): ");
+
+            if (!scanner.hasNextInt()) {
+                System.out.println("Please enter a valid number.");
+                return;
+            }
+
+            int nodeId = scanner.nextInt();
+
+            // Validate the node ID.
+            if (nodeId < 1 || nodeId > 5) {
+                System.out.println("Invalid node ID.");
+                return;
+            }
+
+            // Consume the remaining newline.
+            scanner.nextLine();
+
+            // Calculate the corresponding port.
+            int port = 50050 + nodeId;
+
+            // Read the message.
+            System.out.print("Enter your message: ");
+            String message = scanner.nextLine();
+
+            // Establish the communication channel.
+            ManagedChannel channel = ManagedChannelBuilder
+                    .forAddress("localhost", port)
+                    .usePlaintext()
                     .build();
 
-            PingResponse response = stub
-                    .withDeadlineAfter(5, TimeUnit.SECONDS)
-                    .ping(request);
+            try {
 
-            //Display the response received from the server        
-            System.out.println(response.getMessage());
+                // Create a blocking stub.
+                ChatServiceGrpc.ChatServiceBlockingStub stub =
+                        ChatServiceGrpc.newBlockingStub(channel);
 
-        } finally {
-            //Shutdown the communication channel
-            channel.shutdown();
+                // Construct the request.
+                PingRequest request = PingRequest.newBuilder()
+                        .setMessage(message)
+                        .build();
 
-            //Wait 5 seconds and force shutdown the channel if does not terminate.
-            if (!channel.awaitTermination(5, TimeUnit.SECONDS)) {
-                channel.shutdownNow();
+                System.out.println("Sending to Node " + nodeId);
+
+                // Send the request with a deadline of 5 seconds.
+                PingResponse response = stub
+                        .withDeadlineAfter(5, TimeUnit.SECONDS)
+                        .ping(request);
+
+                // Display the response.
+                System.out.println(response.getMessage());
+
+            } catch (StatusRuntimeException e) {
+
+                // Handle communication failures.
+                System.out.println("Communication with Node "
+                        + nodeId + " failed.");
+
+                System.out.println("Error: " + e.getStatus());
+
+            } finally {
+
+                // Gracefully shut down the channel.
+                channel.shutdown();
+
+                try {
+                    // Force shutdown if the channel does not terminate.
+                    if (!channel.awaitTermination(5, TimeUnit.SECONDS)) {
+                        channel.shutdownNow();
+                    }
+                } catch (InterruptedException e) {
+                    channel.shutdownNow();
+                    throw e;
+                }
             }
         }
     }
 }
-
