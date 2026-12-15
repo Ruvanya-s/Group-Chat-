@@ -1,6 +1,8 @@
 syntax = "proto3";
 
+// Generate separate Java files for message classes.
 option java_multiple_files = true;
+// Specify the package for generated Java classes.
 option java_package = "chat.grpc";
 option java_outer_classname = "ChatProto";
 
@@ -10,10 +12,12 @@ service ChatService {
     rpc Ping (PingRequest) returns (PingResponse);
 }
 
+// structure of the Client Request
 message PingRequest {
     string message = 1;
 }
 
+// structure of the Server Response
 message PingResponse {
     string message = 1;
 }
