@@ -4,6 +4,27 @@
     "configurations": [
         {
             "type": "java",
+            "name": "ClusterCommunicationTest",
+            "request": "launch",
+            "mainClass": "chat.testing.ClusterCommunicationTest",
+            "projectName": "lk.ac.ucsc-distributed-chat"
+        },
+        {
+            "type": "java",
+            "name": "ConcurrentWriteTest",
+            "request": "launch",
+            "mainClass": "chat.testing.ConcurrentWriteTest",
+            "projectName": "lk.ac.ucsc-distributed-chat"
+        },
+        {
+            "type": "java",
+            "name": "DuplicateMessageTest",
+            "request": "launch",
+            "mainClass": "chat.testing.DuplicateMessageTest",
+            "projectName": "lk.ac.ucsc-distributed-chat"
+        },
+        {
+            "type": "java",
             "name": "Start Node 1",
             "request": "launch",
             "mainClass": "chat.server.ChatServer",
