@@ -52,6 +52,14 @@
             <version>1.3.2</version>
         </dependency>
 
+        <!-- JUnit 5 for automated consensus unit testing -->
+    <dependency>
+        <groupId>org.junit.jupiter</groupId>
+        <artifactId>junit-jupiter</artifactId>
+        <version>5.11.4</version>
+        <scope>test</scope>
+    </dependency>
+
     </dependencies>
 
     <!-- Build configuration -->
@@ -120,6 +128,12 @@
                 </executions>
 
 
+            </plugin>
+            <!-- Execute JUnit 5 automated tests -->
+            <plugin>
+               <groupId>org.apache.maven.plugins</groupId>
+               <artifactId>maven-surefire-plugin</artifactId>
+              <version>3.5.2</version>
             </plugin>
 
         </plugins>
