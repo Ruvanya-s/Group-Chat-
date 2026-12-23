@@ -189,4 +189,14 @@ public class ReplicationManager
             }
         }
     }
+
+    // Close all follower gRPC connections.
+    public synchronized void close() 
+    {
+
+        for (ReplicaClient client : followers.values()) {
+
+            client.close();
+        }
+    }
 }

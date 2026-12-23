@@ -1,4 +1,4 @@
-//Main Objective: handle client requests , store and retrieve chats
+//Main Objective: handle client requests , store and retrieve chats , replication mechanism instead of being stored independently
 package chat.server;
 
 import chat.grpc.ChatServiceGrpc;
@@ -10,14 +10,27 @@ import chat.grpc.SendMessageResponse;
 import chat.grpc.GetChatHistoryRequest;
 import chat.grpc.GetChatHistoryResponse;
 
-import chat.model.MessageStore;
+import chat.replication.ReplicatedLog;
+import chat.replication.ReplicationManager;
+import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 
-public class ChatServiceImpl
-        extends ChatServiceGrpc.ChatServiceImplBase {
+public class ChatServiceImpl extends ChatServiceGrpc.ChatServiceImplBase {
 
-    // Create a message store for this server.
-    private final MessageStore messageStore = new MessageStore();
+    private final int nodeId;
+    private final ReplicatedLog log;
+    private final ReplicationManager replicationManager;
+
+    private static final int LEADER_ID = 1;
+
+    //Both ChatServiceImp and ReplicationManager must use the same local replicated log as ReplicationServiceImpl
+    public ChatServiceImpl(int nodeId,ReplicatedLog log,ReplicationManager replicationManager) 
+    {
+
+        this.nodeId = nodeId;
+        this.log = log;
+        this.replicationManager = replicationManager;
+    }
 
     // Test during failure and recovery
     @Override
@@ -38,7 +51,7 @@ public class ChatServiceImpl
 
     // Receiving and storing
     @Override
-    public void sendMessage(SendMessageRequest request, StreamObserver<SendMessageResponse> responseObserver) {
+    public  synchronized void sendMessage(SendMessageRequest request, StreamObserver<SendMessageResponse> responseObserver) {
 
         // Extract the chat message from the request.
         ChatMessage message = request.getMessage();
@@ -57,33 +70,54 @@ public class ChatServiceImpl
             return;
         }
 
-        // Attempt to store the message.
-        boolean added = messageStore.addMessage(message);
+        // Only the temporary leader coordinates writes.
+        if (nodeId != LEADER_ID) {
+
+            SendMessageResponse response = SendMessageResponse.newBuilder()
+                            .setSuccess(false)
+                            .setStatus("Please connect to leader.")
+                            .build();
+
+            responseObserver.onNext(response);
+            responseObserver.onCompleted();
+            return;
+        }
+
+        // Preserve basic duplicate message ID prevention.
+        boolean duplicate = log.getEntries().stream().anyMatch(entry -> entry.getMessage().getMessageId().equals(message.getMessageId()));
+
+        if (duplicate) {
+
+            SendMessageResponse response = SendMessageResponse.newBuilder()
+                            .setSuccess(false)
+                            .setStatus("Message ID already exists.")
+                            .build();
+
+            responseObserver.onNext(response);
+            responseObserver.onCompleted();
+            return;
+        }
+
+        // Replicate the message and attempt commitment.
+        //The client only receives a successful message submission response after the majority commitment mechanism succeeds
+        boolean committed = replicationManager.replicateAndCommit(message);
 
         // Create a status message based on the result.
         String status;
 
-        if (added) 
+        if (committed) 
         {
 
-            status = "Message stored successfully.";
-
-            System.out.println("Message ID: " + message.getMessageId());
-
-            System.out.println(message.getSender() + ": " + message.getContent());
-
-            System.out.println("Total messages: " + messageStore.size());
+            status = "Message replcaited and committed successfully.";
 
         } else {
 
-            status = "Message ID already exists.";
-
-            System.out.println("Repeated message ID: " + message.getMessageId());
+            status = "Message not committed yet.";
         }
 
         // Build the response.
         SendMessageResponse response =SendMessageResponse.newBuilder()
-                        .setSuccess(added)
+                        .setSuccess(committed)
                         .setStatus(status)
                         .build();
 
@@ -92,21 +126,26 @@ public class ChatServiceImpl
         responseObserver.onCompleted();
     }
 
-     //Retrieve all messages stored on this server.
+     // Retrieve only committed messages from the leader.
 
     @Override
-    public void getChatHistory(
-            GetChatHistoryRequest request,
-            StreamObserver<GetChatHistoryResponse> responseObserver) {
+    public void getChatHistory(GetChatHistoryRequest request,StreamObserver<GetChatHistoryResponse> responseObserver) 
+    {
+        // Temporarily serve reads only from the fixed leader.
+        if (nodeId != LEADER_ID) 
+        {
+
+            responseObserver.onError(
+                    Status.FAILED_PRECONDITION
+                            .withDescription(
+                                    "Please retrieve history from Leader.")
+                            .asRuntimeException());
+
+            return;
+        }
 
         // Retrieve the stored messages and build the response.
-        GetChatHistoryResponse response =GetChatHistoryResponse.newBuilder()
-                        .addAllMessages(messageStore.getMessages())
-                        .build();
-
-        System.out.println("Chat history requested.");
-
-        System.out.println("Returning "+ response.getMessagesCount() + " messages.");
+        GetChatHistoryResponse response =GetChatHistoryResponse.newBuilder().addAllMessages(log.getCommittedMessages()).build();
 
         // Send the chat history to the client.
         responseObserver.onNext(response);
