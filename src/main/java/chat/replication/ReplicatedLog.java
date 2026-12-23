@@ -188,7 +188,7 @@ public class ReplicatedLog {
 
             entries.subList(startPosition, entries.size()).clear();
 
-            entries.addAll(incomingEntries.subList(sfirstChange, incomingEntries.size()));
+            entries.addAll(incomingEntries.subList(firstChange, incomingEntries.size()));
         }
 
         // 6. Update the follower's commit index.
