@@ -1,6 +1,9 @@
-/* Main Objective : coordinates the entire replication process on the leader's side. */
+/* Main Objective : coordinates the entire replication process on the leader's side. 
+    Majority based commitment
+*/
 package chat.replication;
 
+import chat.config.NodeConfig;
 import chat.grpc.ChatMessage;
 import chat.grpc.replication.AppendEntriesRequest;
 import chat.grpc.replication.AppendEntriesResponse;
@@ -94,5 +97,96 @@ public class ReplicationManager
         System.out.println("Successful replicas: " + successfulReplicas);
 
         return successfulReplicas;
+    }
+
+
+    // Calculate the required majority.
+    private int getMajority() 
+    {
+        return (NodeConfig.getAllNodes().size() / 2) + 1;
+    }
+
+
+    // Replicate a message and attempt to commit it.
+    public synchronized boolean replicateAndCommit(ChatMessage message) 
+    {
+
+        // Replicate the message and count acknowledgements.
+        int acknowledgements = replicateMessage(message);
+
+        // Obtain the index of the newly appended entry.
+        long index = log.getLastIndex();
+
+        // Check whether the required majority is reached.
+        if (acknowledgements < getMajority())
+        {
+
+            System.out.println("Entry " + index + " remains uncommitted. ACKs: " + acknowledgements);
+
+            return false;
+        }
+
+        // Only commit a new entry from the current term.
+        if (log.getEntry(index).getTerm() != CURRENT_TERM) 
+        {
+
+            return false;
+        }
+
+        // Advance the leader's commit index.
+        log.commitTo(index);
+
+        System.out.println( "Entry " + index+ " committed successfully. ACKs: " + acknowledgements);
+
+        // Inform followers about the new commit index.
+        broadcastCommit();
+
+        return true;
+    }
+
+
+    // Notify followers of the updated commit index.
+    private void broadcastCommit() 
+    {
+
+        long commitIndex = log.getCommitIndex();
+
+        if (commitIndex == 0) {return;}
+
+        long commitTerm = log.getEntry(commitIndex).getTerm();
+
+        // Create a request without any new log entries.
+        AppendEntriesRequest request = AppendEntriesRequest.newBuilder()
+                        .setLeaderId(LEADER_ID) // since we are still using a the temporarily assigned leader
+                        .setTerm(CURRENT_TERM)
+                        .setPrevLogIndex(commitIndex)
+                        .setPrevLogTerm(commitTerm)
+                        .setLeaderCommit(commitIndex)
+                        .build();
+
+        // Send commitment information to the followers.
+        for (Map.Entry<Integer, ReplicaClient> peer : followers.entrySet()) {
+
+            int followerId = peer.getKey();
+
+            try {
+
+                AppendEntriesResponse response = peer.getValue().appendEntries(request);
+
+                if (response.getSuccess()) {
+
+                    System.out.println("Node " + followerId + " received commit notification for index " + commitIndex);
+
+                } else {
+
+                    System.out.println("Node " + followerId + " rejected commit notification");
+                }
+
+            } catch (StatusRuntimeException e) {
+
+                System.out.println(
+                        "Commit notification to Node " + followerId + " failed");
+            }
+        }
     }
 }
