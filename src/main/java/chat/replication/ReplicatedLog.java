@@ -106,4 +106,99 @@ public class ReplicatedLog {
                 .map(LogEntry::getMessage)
                 .toList();
     }
+
+
+    // Accept log entries received from the leader.
+    public synchronized boolean appendFromLeader(long prevLogIndex, long prevLogTerm, List<LogEntry> incomingEntries,long leaderCommit) {
+
+        // 1. Validate the previous log index.
+        if (prevLogIndex < 0|| prevLogIndex > getLastIndex()|| leaderCommit < 0) 
+        {
+
+            return false;
+        }
+
+        // 2. Check whether the previous log term matches.
+        long localPrevTerm = prevLogIndex == 0 ? 0 : getEntry(prevLogIndex).getTerm();
+
+        if (localPrevTerm != prevLogTerm) 
+        {
+            return false;
+        }
+
+        // 3. Validate all incoming entries.
+        long expectedIndex = prevLogIndex + 1;
+        long previousTerm = prevLogTerm;
+
+        for (LogEntry entry : incomingEntries) 
+        {
+
+            if (entry.getIndex() != expectedIndex || entry.getTerm() <= 0 || entry.getTerm() < previousTerm || !entry.hasMessage()) 
+            {
+
+                return false;
+            }
+
+            expectedIndex++;
+            previousTerm = entry.getTerm();
+        }
+
+        // 4. Find the first missing or conflicting entry.
+        int firstChange = incomingEntries.size();
+
+        for (int i = 0; i < incomingEntries.size(); i++) 
+        {
+
+            LogEntry incoming = incomingEntries.get(i);
+            long index = incoming.getIndex();
+
+            if (index > getLastIndex()) 
+            {
+
+                firstChange = i;
+                break;
+            }
+
+            LogEntry existing = getEntry(index);
+
+            // The same entry is already stored.
+            if (existing.equals(incoming)) 
+            {
+                continue;
+            }
+
+            // Do not overwrite committed entries or accept
+            // different entries with the same index and term.
+            if (index <= commitIndex || existing.getTerm() == incoming.getTerm()) 
+            {
+
+                return false;
+            }
+
+            firstChange = i;
+            break;
+        }
+
+        // 5. Replace conflicting uncommitted entries or append missing entries.
+        if (firstChange < incomingEntries.size()) 
+        {
+
+            int startPosition = Math.toIntExact(
+                    prevLogIndex + firstChange);
+
+            entries.subList(startPosition, entries.size()).clear();
+
+            entries.addAll(incomingEntries.subList(sfirstChange, incomingEntries.size()));
+        }
+
+        // 6. Update the follower's commit index.
+        long matchedIndex =
+                prevLogIndex + incomingEntries.size();
+
+        commitTo(Math.min(leaderCommit, matchedIndex));
+
+        return true;
+    }
+
+
 }
