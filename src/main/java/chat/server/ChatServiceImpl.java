@@ -126,11 +126,24 @@ public class ChatServiceImpl extends ChatServiceGrpc.ChatServiceImplBase {
                 return;
             }
 
-            // Temporary response until retry replication is implemented.
+            // Retry replication of the existing uncommitted entry.
+            boolean committed = replicationManager.retryUncommitted(existingEntry.getIndex());
+
+            String status;
+
+            if (committed)
+            {
+                status = "Existing message committed successfully.";
+            }
+            else
+            {
+                status = "Message remains uncommitted. Retry later.";
+            }
+
             responseObserver.onNext(SendMessageResponse.newBuilder()
-                    .setSuccess(false)
-                    .setStatus("Existing message not committed yet.")
-                    .build());
+                            .setSuccess(committed)
+                            .setStatus(status)
+                            .build());
 
             responseObserver.onCompleted();
             return;

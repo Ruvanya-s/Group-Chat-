@@ -30,12 +30,20 @@ public class ReplicationManager
         this.followers = Map.copyOf(followers);
     }
 
+    //Append and replicate a new message
     public synchronized int replicateMessage(ChatMessage message) 
     {
 
         // 1. Append the message to the leader's log.
         // The leader must create the log entry before sending copies to its followers
         LogEntry entry = log.append(CURRENT_TERM, message);
+
+        return replicateEntry(entry);
+    }
+
+    // Replicate an existing log entry without appending it again.
+    private int replicateEntry(LogEntry entry)
+    {
 
         // 2. Identify the preceding log entry.
         long prevLogIndex = entry.getIndex() - 1;
@@ -107,28 +115,34 @@ public class ReplicationManager
     }
 
 
-    // Replicate a message and attempt to commit it.
+    // Append, replicate and attempt to commit a new message.
     public synchronized boolean replicateAndCommit(ChatMessage message) 
     {
+        LogEntry entry = log.append(CURRENT_TERM, message);
+
+        return replicateEntryAndCommit(entry);
+    }
+
+    // Replicate and attempt to commit a specific existing entry.
+    private boolean replicateEntryAndCommit(LogEntry entry)
+    {
+        //The message being retried might not be the last entry in the log
+        long index = entry.getIndex();
+
+        // Only commit entries from the current term.
+        if (entry.getTerm() != CURRENT_TERM)
+        {
+            return false;
+        }
 
         // Replicate the message and count acknowledgements.
-        int acknowledgements = replicateMessage(message);
-
-        // Obtain the index of the newly appended entry.
-        long index = log.getLastIndex();
+        int acknowledgements = replicateEntry(entry);
 
         // Check whether the required majority is reached.
         if (acknowledgements < getMajority())
         {
 
             System.out.println("Entry " + index + " remains uncommitted. ACKs: " + acknowledgements);
-
-            return false;
-        }
-
-        // Only commit a new entry from the current term.
-        if (log.getEntry(index).getTerm() != CURRENT_TERM) 
-        {
 
             return false;
         }
@@ -188,6 +202,29 @@ public class ReplicationManager
                         "Commit notification to Node " + followerId + " failed");
             }
         }
+    }
+
+    // Retry replication of an existing uncommitted entry.
+    public synchronized boolean retryUncommitted(long index)
+    {
+        // Validate the requested index.
+        if (index <= 0 || index > log.getLastIndex())
+        {
+            return false;
+        }
+
+        // No further replication is needed if already committed.
+        if (index <= log.getCommitIndex())
+        {
+            return true;
+        }
+
+        // Retrieve the existing log entry.
+        LogEntry entry = log.getEntry(index);
+
+        System.out.println("Retrying replication of entry " + index);
+
+        return replicateEntryAndCommit(entry);
     }
 
     // Close all follower gRPC connections.
