@@ -12,6 +12,7 @@ import chat.grpc.replication.LogEntry;
 import io.grpc.StatusRuntimeException;
 
 import java.util.Map;
+import java.util.List;
 
 public class ReplicationManager 
 {
@@ -74,6 +75,14 @@ public class ReplicationManager
             try {
 
                 AppendEntriesResponse response = client.appendEntries(request);
+
+                // Synchronize the follower if replication is rejected.
+                if (!response.getSuccess() && response.getTerm() == CURRENT_TERM)
+                {
+                    System.out.println("Synchronizing log of Node " + nodeId);
+
+                    response = synchronizeFollower(client, entry.getIndex());
+                }
 
                 // 5. Validate the acknowledgement.
                 if (response.getSuccess() && response.getTerm() == CURRENT_TERM && response.getMatchIndex() == entry.getIndex()) 
@@ -225,6 +234,62 @@ public class ReplicationManager
         System.out.println("Retrying replication of entry " + index);
 
         return replicateEntryAndCommit(entry);
+    }
+
+
+    /* ========= Method overloading ===============  */
+    // Synchronize the follower's log up to the requested index.
+    private AppendEntriesResponse synchronizeFollower(ReplicaClient client, long targetIndex)
+    {
+        List<LogEntry> entries = log.getEntries()
+                .subList(0, Math.toIntExact(targetIndex));
+
+        AppendEntriesRequest request = AppendEntriesRequest.newBuilder()
+                        .setLeaderId(LEADER_ID)
+                        .setTerm(CURRENT_TERM)
+                        .setPrevLogIndex(0)
+                        .setPrevLogTerm(0)
+                        .addAllEntries(entries)
+                        .setLeaderCommit(log.getCommitIndex())
+                        .build();
+
+        return client.appendEntries(request);
+    }
+
+
+    // Explicitly synchronize a particular follower.
+    public synchronized boolean synchronizeFollower(int followerId)
+    {
+        ReplicaClient client = followers.get(followerId);
+
+        if (client == null)
+        {
+            return false;
+        }
+
+        long targetIndex = log.getLastIndex();
+
+        try
+        {
+            AppendEntriesResponse response = synchronizeFollower(client, targetIndex);
+
+            boolean synchronizedSuccessfully = response.getSuccess()
+                    && response.getTerm() == CURRENT_TERM
+                    && response.getMatchIndex() == targetIndex;
+
+            if (synchronizedSuccessfully)
+            {
+                System.out.println("Node " + followerId + " synchronized successfully.");
+            }
+
+            return synchronizedSuccessfully;
+        }
+        catch (StatusRuntimeException e)
+        {
+            System.out.println("Synchronization of Node " + followerId + " failed.");
+
+            return false;
+        }
     }
 
     // Close all follower gRPC connections.
