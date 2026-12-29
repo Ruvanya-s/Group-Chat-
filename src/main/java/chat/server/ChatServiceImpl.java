@@ -14,6 +14,7 @@ import chat.replication.ReplicatedLog;
 import chat.replication.ReplicationManager;
 import io.grpc.stub.StreamObserver;
 import io.grpc.StatusRuntimeException;
+import chat.grpc.replication.LogEntry;
 
 public class ChatServiceImpl extends ChatServiceGrpc.ChatServiceImplBase {
 
@@ -94,17 +95,43 @@ public class ChatServiceImpl extends ChatServiceGrpc.ChatServiceImplBase {
             return;
         }
 
-        // Preserve basic duplicate message ID prevention.
-        boolean duplicate = log.getEntries().stream().anyMatch(entry -> entry.getMessage().getMessageId().equals(message.getMessageId()));
+        //Prevent message loss and duplication when a message is submitted again after an unsuccessful or interrupted request
+        // Search for an existing entry with the same message ID.
+        LogEntry existingEntry = log.getEntries().stream().filter(entry -> entry.getMessage().getMessageId().equals(message.getMessageId())).findFirst().orElse(null);
 
-        if (duplicate) {
+        if (existingEntry != null)
+        {
+            // Reject the same ID being used for a different message.
+            if (!existingEntry.getMessage().equals(message))
+            {
+                responseObserver.onNext(SendMessageResponse.newBuilder()
+                        .setSuccess(false)
+                        .setStatus("Conflicting message ID.")
+                        .build());
 
-            SendMessageResponse response = SendMessageResponse.newBuilder()
-                            .setSuccess(false)
-                            .setStatus("Message ID already exists.")
-                            .build();
+                responseObserver.onCompleted();
+                return;
+            }
 
-            responseObserver.onNext(response);
+            // Check whether the existing message is already committed.
+            // Distinguish committed and uncommitted entries.
+            if (existingEntry.getIndex() <= log.getCommitIndex())
+            {
+                responseObserver.onNext(SendMessageResponse.newBuilder()
+                        .setSuccess(true)
+                        .setStatus("Message already committed.")
+                        .build());
+
+                responseObserver.onCompleted();
+                return;
+            }
+
+            // Temporary response until retry replication is implemented.
+            responseObserver.onNext(SendMessageResponse.newBuilder()
+                    .setSuccess(false)
+                    .setStatus("Existing message not committed yet.")
+                    .build());
+
             responseObserver.onCompleted();
             return;
         }

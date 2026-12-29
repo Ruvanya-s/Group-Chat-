@@ -65,7 +65,7 @@ public class DuplicateMessageTest {
             System.out.println("\nStored copies: " + count);
 
             if (response1.getSuccess()
-                    && !response2.getSuccess()
+                    && response2.getSuccess()
                     && count == 1) {
 
                 System.out.println("TEST PASSED");
