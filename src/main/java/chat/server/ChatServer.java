@@ -47,10 +47,11 @@ public class ChatServer {
             manager = new ReplicationManager(log, followers);
         }
 
+        ChatServiceImpl chatService = new ChatServiceImpl(nodeId, log, manager);
         // Create and start gRPC server 
         // specifies which port the server should listen to 
         Server server = ServerBuilder.forPort(port)
-                .addService(new ChatServiceImpl(nodeId, log, manager))
+                .addService(chatService)
                 //gRPC receives AppendEntries request
                 .addService(new ReplicationServiceImpl(log))
                 //Creates the actual server object using all the configurations 
@@ -69,6 +70,8 @@ public class ChatServer {
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
 
             server.shutdownNow();
+
+            chatService.close();
 
             if (leaderManager != null) {
 

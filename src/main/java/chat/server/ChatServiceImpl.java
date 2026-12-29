@@ -12,14 +12,15 @@ import chat.grpc.GetChatHistoryResponse;
 
 import chat.replication.ReplicatedLog;
 import chat.replication.ReplicationManager;
-import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
+import io.grpc.StatusRuntimeException;
 
 public class ChatServiceImpl extends ChatServiceGrpc.ChatServiceImplBase {
 
     private final int nodeId;
     private final ReplicatedLog log;
     private final ReplicationManager replicationManager;
+    private final LeaderClient leaderClient;
 
     private static final int LEADER_ID = 1;
 
@@ -30,12 +31,12 @@ public class ChatServiceImpl extends ChatServiceGrpc.ChatServiceImplBase {
         this.nodeId = nodeId;
         this.log = log;
         this.replicationManager = replicationManager;
+        this.leaderClient = nodeId != LEADER_ID ? new LeaderClient(LEADER_ID) : null; //only follower nodes 
     }
 
     // Test during failure and recovery
     @Override
-    public void ping(PingRequest request,
-                     StreamObserver<PingResponse> responseObserver) {
+    public void ping(PingRequest request, StreamObserver<PingResponse> responseObserver) {
 
         String message = request.getMessage();
 
@@ -70,16 +71,26 @@ public class ChatServiceImpl extends ChatServiceGrpc.ChatServiceImplBase {
             return;
         }
 
-        // Only the temporary leader coordinates writes.
-        if (nodeId != LEADER_ID) {
+        // Forward follower requests to the leader.
+        if (nodeId != LEADER_ID) 
+        {
 
-            SendMessageResponse response = SendMessageResponse.newBuilder()
-                            .setSuccess(false)
-                            .setStatus("Please connect to leader.")
-                            .build();
+            try {
 
-            responseObserver.onNext(response);
-            responseObserver.onCompleted();
+                System.out.println("Forwarding message to leader Node " + LEADER_ID);
+
+                SendMessageResponse response = leaderClient.sendMessage(request);
+
+                responseObserver.onNext(response);
+                responseObserver.onCompleted();
+
+            } 
+            catch (StatusRuntimeException e) 
+            {
+
+                responseObserver.onError(e);
+            }
+
             return;
         }
 
@@ -132,14 +143,24 @@ public class ChatServiceImpl extends ChatServiceGrpc.ChatServiceImplBase {
     public void getChatHistory(GetChatHistoryRequest request,StreamObserver<GetChatHistoryResponse> responseObserver) 
     {
         // Temporarily serve reads only from the fixed leader.
+        // Forward follower read requests to the leader.
         if (nodeId != LEADER_ID) 
         {
 
-            responseObserver.onError(
-                    Status.FAILED_PRECONDITION
-                            .withDescription(
-                                    "Please retrieve history from Leader.")
-                            .asRuntimeException());
+            try {
+
+                System.out.println("Forwarding history request to leader Node " + LEADER_ID);
+
+                GetChatHistoryResponse response =leaderClient.getChatHistory(request);
+
+                responseObserver.onNext(response);
+                responseObserver.onCompleted();
+
+            } catch (StatusRuntimeException e) 
+            {
+
+                responseObserver.onError(e);
+            }
 
             return;
         }
@@ -151,4 +172,16 @@ public class ChatServiceImpl extends ChatServiceGrpc.ChatServiceImplBase {
         responseObserver.onNext(response);
         responseObserver.onCompleted();
     }
+
+    public void close() 
+    {
+
+        if (leaderClient != null) 
+        {
+
+            leaderClient.close();
+        }
+    }
+
+
 }
