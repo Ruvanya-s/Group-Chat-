@@ -200,7 +200,8 @@ public class ChatClient {
             // Display all retrieved messages.
             for (ChatMessage message : response.getMessagesList()) {
                 System.out.println(
-                        message.getSender() + ": "
+                        "[L = " + message.getLogicalTimestamp() + "] "
+                        + message.getSender() + ": "
                         + message.getContent());
             }
 

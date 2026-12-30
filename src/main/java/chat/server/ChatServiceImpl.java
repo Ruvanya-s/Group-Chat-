@@ -11,6 +11,7 @@ import chat.grpc.GetChatHistoryRequest;
 import chat.grpc.GetChatHistoryResponse;
 
 import chat.model.MessageStore;
+import chat.ordering.LamportClock;
 import io.grpc.stub.StreamObserver;
 
 public class ChatServiceImpl
@@ -18,6 +19,9 @@ public class ChatServiceImpl
 
     // Create a message store for this server.
     private final MessageStore messageStore = new MessageStore();
+
+    // Create a logical clock for this server.
+    private final LamportClock logicalClock = new LamportClock();
 
     // Test during failure and recovery
     @Override
@@ -58,7 +62,15 @@ public class ChatServiceImpl
         }
 
         // Attempt to store the message.
-        boolean added = messageStore.addMessage(message);
+        boolean added;
+
+        synchronized (messageStore) {
+            message = message.toBuilder()
+                    .setLogicalTimestamp(logicalClock.tick())
+                    .build();
+
+            added = messageStore.addMessage(message);
+        }
 
         // Create a status message based on the result.
         String status;
