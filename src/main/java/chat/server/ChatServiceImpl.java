@@ -12,6 +12,8 @@ import chat.grpc.GetChatHistoryResponse;
 
 import chat.model.MessageStore;
 import chat.ordering.LamportClock;
+import chat.ordering.PhysicalClock;
+import java.time.Instant;
 import io.grpc.stub.StreamObserver;
 
 public class ChatServiceImpl
@@ -22,6 +24,9 @@ public class ChatServiceImpl
 
     // Create a logical clock for this server.
     private final LamportClock logicalClock = new LamportClock();
+
+    // Create a physical clock for this server with simulated offset
+    private final PhysicalClock physicalClock = new PhysicalClock(Long.getLong("chat.clockOffsetMs", 0L));
 
     // Test during failure and recovery
     @Override
@@ -63,8 +68,11 @@ public class ChatServiceImpl
 
         // Attempt to store the message.
         boolean added;
+        long physicalTimestamp;
 
         synchronized (messageStore) {
+            physicalTimestamp = physicalClock.nowMillis();
+
             message = message.toBuilder()
                     .setLogicalTimestamp(logicalClock.tick())
                     .build();
@@ -83,6 +91,12 @@ public class ChatServiceImpl
             System.out.println("Message ID: " + message.getMessageId());
 
             System.out.println(message.getSender() + ": " + message.getContent());
+
+            System.out.println("Physical Time: " + Instant.ofEpochMilli(physicalTimestamp));
+
+            System.out.println("Logical Timestamp: " + message.getLogicalTimestamp());
+
+            System.out.println("Clock offset (ms): " + physicalClock.getOffsetMillis());
 
             System.out.println("Total messages: " + messageStore.size());
 

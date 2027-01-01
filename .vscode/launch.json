@@ -2,6 +2,7 @@
 {
     "version": "0.2.0",
     "configurations": [
+    
         {
             "type": "java",
             "name": "Start Node 1",
@@ -14,7 +15,8 @@
             "name": "Start Node 2",
             "request": "launch",
             "mainClass": "chat.server.ChatServer",
-            "args": "2 50052"
+            "args": "2 50052",
+            "vmArgs": "-Dchat.clockOffsetMs=-30000"
         },
         {
             "type": "java",
