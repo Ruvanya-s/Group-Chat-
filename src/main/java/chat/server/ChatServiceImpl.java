@@ -1,15 +1,14 @@
 //Main Objective: handle client requests , store and retrieve chats
 package chat.server;
 
-import chat.grpc.ChatServiceGrpc;
-import chat.grpc.PingRequest;
-import chat.grpc.PingResponse;
 import chat.grpc.ChatMessage;
-import chat.grpc.SendMessageRequest;
-import chat.grpc.SendMessageResponse;
+import chat.grpc.ChatServiceGrpc;
 import chat.grpc.GetChatHistoryRequest;
 import chat.grpc.GetChatHistoryResponse;
-
+import chat.grpc.PingRequest;
+import chat.grpc.PingResponse;
+import chat.grpc.SendMessageRequest;
+import chat.grpc.SendMessageResponse;
 import chat.model.MessageStore;
 import io.grpc.stub.StreamObserver;
 
@@ -25,8 +24,6 @@ public class ChatServiceImpl
                      StreamObserver<PingResponse> responseObserver) {
 
         String message = request.getMessage();
-
-        System.out.println("Received from client: " + message);
 
         PingResponse response = PingResponse.newBuilder()
                 .setMessage("Server received: " + message)

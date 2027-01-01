@@ -1,5 +1,8 @@
-// Main objective: Listening to the incoming client requests but does not process the chat messages.
+
 package chat.server;
+
+import chat.faulttolerance.FailureDetector;
+import chat.faulttolerance.HeartbeatManager;
 
 import io.grpc.Server;
 import io.grpc.ServerBuilder;
@@ -7,25 +10,38 @@ import io.grpc.ServerBuilder;
 public class ChatServer {
 
     public static void main(String[] args) throws Exception {
-    	//node ID , default is 1 
-        int nodeId = args.length > 0 ? Integer.parseInt(args[0]) : 1;
-        
-        // port number , default is 50051
-        int port = args.length > 1 ? Integer.parseInt(args[1]) : 50051;
-        
-        // Create and start gRPC server 
-        // specifies which port the server should listen to 
+
+        int nodeId = args.length > 0
+                ? Integer.parseInt(args[0]) : 1;
+
+        int port = args.length > 1
+                ? Integer.parseInt(args[1]) : 50051;
+
+        // Start the gRPC chat server
         Server server = ServerBuilder.forPort(port)
                 .addService(new ChatServiceImpl())
-                //Creates the actual server object using all the configurations 
-                .build() 
-                //Start listening for incoming requests
+                .build()
                 .start();
-        
+
         System.out.println("Node " + nodeId + " started.");
         System.out.println("Listening on port " + port);
 
-        // Keep the server running to receive client requests 
+        // Initialize fault tolerance
+        FailureDetector failureDetector = new FailureDetector();
+
+        HeartbeatManager heartbeatManager =
+                new HeartbeatManager(nodeId, failureDetector);
+
+        heartbeatManager.start();
+
+        // Gracefully stop heartbeat monitoring when server shuts down
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            System.out.println("Stopping Node " + nodeId);
+
+            heartbeatManager.stop();
+            server.shutdown();
+        }));
+
         server.awaitTermination();
     }
 }
